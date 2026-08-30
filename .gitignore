@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Session cookies -- never commit these, they're your logged-in sessions
+*_state.json
+sourcing_report.md
