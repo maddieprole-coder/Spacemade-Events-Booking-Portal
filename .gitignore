@@ -4,3 +4,6 @@ node_modules/
 
 # Your imported Claude history (private, never committed)
 data/
+
+# Downloadable copies of the project
+*.zip
