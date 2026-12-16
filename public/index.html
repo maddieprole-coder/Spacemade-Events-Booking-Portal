@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Mini Claude Chat</title>
+<style>
+  :root {
+    --bg: #faf9f5; --panel: #ffffff; --text: #1f1e1d; --muted: #6b6a66;
+    --border: #e6e3da; --accent: #d97757; --user: #f0eee6; --code: #f5f4ef;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1f1e1d; --panel: #2a2927; --text: #ecebe6; --muted: #a09e97;
+            --border: #3a3936; --user: #34332f; --code: #262523; }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--text);
+         font: 16px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+         display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; justify-content: space-between;
+           padding: 12px 20px; border-bottom: 1px solid var(--border); }
+  header h1 { font-size: 17px; margin: 0; font-weight: 600; }
+  header h1 span { color: var(--accent); }
+  button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--border);
+           background: var(--panel); color: var(--text); padding: 6px 12px; }
+  button:hover { border-color: var(--accent); }
+  main { flex: 1; overflow-y: auto; }
+  #log { max-width: 760px; margin: 0 auto; padding: 24px 20px 12px; }
+  .msg { margin: 0 0 20px; }
+  .msg.user { background: var(--user); padding: 10px 14px; border-radius: 14px;
+              margin-left: auto; width: fit-content; max-width: 85%; white-space: pre-wrap; }
+  .msg.assistant p { margin: 0 0 10px; }
+  .msg.assistant p:last-child { margin-bottom: 0; }
+  .msg.error { color: #c0392b; }
+  .status { color: var(--muted); font-size: 14px; font-style: italic; }
+  pre { background: var(--code); border: 1px solid var(--border); border-radius: 8px;
+        padding: 12px; overflow-x: auto; font-size: 14px; line-height: 1.45; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9em; }
+  :not(pre) > code { background: var(--code); padding: 1px 5px; border-radius: 4px; }
+  .empty { text-align: center; color: var(--muted); margin-top: 18vh; }
+  .empty .logo { font-size: 40px; color: var(--accent); }
+  form { max-width: 760px; width: 100%; margin: 0 auto; padding: 12px 20px 20px; }
+  .box { display: flex; gap: 8px; align-items: flex-end; background: var(--panel);
+         border: 1px solid var(--border); border-radius: 16px; padding: 8px 8px 8px 14px; }
+  .box:focus-within { border-color: var(--accent); }
+  textarea { flex: 1; border: 0; outline: 0; resize: none; background: transparent; color: var(--text);
+             font: inherit; max-height: 200px; padding: 6px 0; }
+  #send { background: var(--accent); border-color: var(--accent); color: white; padding: 6px 14px; }
+  #send:disabled { opacity: 0.5; cursor: default; }
+  .hint { color: var(--muted); font-size: 12px; text-align: center; margin-top: 6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1><span>✻</span> Mini Claude Chat</h1>
+  <button id="new">New chat</button>
+</header>
+<main id="scroller">
+  <div id="log">
+    <div class="empty" id="empty"><div class="logo">✻</div><p>How can I help today?</p></div>
+  </div>
+</main>
+<form id="form">
+  <div class="box">
+    <textarea id="input" rows="1" placeholder="Message Claude…" autofocus></textarea>
+    <button id="send" type="submit">Send</button>
+  </div>
+  <div class="hint">Enter to send · Shift+Enter for a new line</div>
+</form>
+
+<script>
+const log = document.getElementById("log");
+const scroller = document.getElementById("scroller");
+const input = document.getElementById("input");
+const sendBtn = document.getElementById("send");
+let conversationId = null;
+let busy = false;
+
+// --- Tiny, safe Markdown renderer (escapes HTML first) ---
+const esc = (s) => s.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+function inline(s) {
+  return s
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>")
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+}
+function markdown(src) {
+  const parts = esc(src).split(/```/);
+  return parts.map((part, i) => {
+    if (i % 2 === 1) { // code block
+      const nl = part.indexOf("\n");
+      return `<pre><code>${nl >= 0 ? part.slice(nl + 1) : part}</code></pre>`;
+    }
+    return part.split(/\n{2,}/).filter((b) => b.trim()).map((block) => {
+      const lines = block.split("\n");
+      if (lines.every((l) => /^\s*[-*] /.test(l))) return "<ul>" + lines.map((l) => `<li>${inline(l.replace(/^\s*[-*] /, ""))}</li>`).join("") + "</ul>";
+      if (lines.every((l) => /^\s*\d+\. /.test(l))) return "<ol>" + lines.map((l) => `<li>${inline(l.replace(/^\s*\d+\. /, ""))}</li>`).join("") + "</ol>";
+      const h = block.match(/^(#{1,4}) (.*)$/);
+      if (h && lines.length === 1) return `<h${h[1].length + 1}>${inline(h[2])}</h${h[1].length + 1}>`;
+      return `<p>${inline(block).replace(/\n/g, "<br>")}</p>`;
+    }).join("");
+  }).join("");
+}
+
+function addMessage(role, text = "") {
+  document.getElementById("empty")?.remove();
+  const el = document.createElement("div");
+  el.className = `msg ${role}`;
+  if (role === "user") el.textContent = text; else el.innerHTML = text;
+  log.appendChild(el);
+  scroller.scrollTop = scroller.scrollHeight;
+  return el;
+}
+
+async function sendMessage(text) {
+  busy = true; sendBtn.disabled = true;
+  addMessage("user", text);
+  const out = addMessage("assistant", '<span class="status">Thinking…</span>');
+  let reply = "";
+
+  try {
+    const res = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ conversationId, message: text }),
+    });
+    if (!res.ok) throw new Error(await res.text());
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      const events = buf.split("\n\n");
+      buf = events.pop();
+      for (const raw of events) {
+        if (!raw.startsWith("data: ")) continue;
+        const ev = JSON.parse(raw.slice(6));
+        if (ev.type === "start") conversationId = ev.conversationId;
+        else if (ev.type === "text") { reply += ev.text; out.innerHTML = markdown(reply); }
+        else if (ev.type === "error") { out.classList.add("error"); out.textContent = ev.message; }
+        else if (ev.type === "done" && ev.truncated) out.innerHTML += '<p class="status">(reply cut off at the length limit)</p>';
+        const nearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 120;
+        if (nearBottom) scroller.scrollTop = scroller.scrollHeight;
+      }
+    }
+  } catch (err) {
+    out.classList.add("error");
+    out.textContent = "Couldn't reach the server: " + err.message;
+  }
+  busy = false; sendBtn.disabled = false; input.focus();
+}
+
+document.getElementById("form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const text = input.value.trim();
+  if (!text || busy) return;
+  input.value = ""; input.style.height = "auto";
+  sendMessage(text);
+});
+input.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); document.getElementById("form").requestSubmit(); }
+});
+input.addEventListener("input", () => { input.style.height = "auto"; input.style.height = input.scrollHeight + "px"; });
+document.getElementById("new").addEventListener("click", () => {
+  if (conversationId) fetch("/api/reset", { method: "POST", body: JSON.stringify({ conversationId }) });
+  conversationId = null;
+  log.innerHTML = '<div class="empty" id="empty"><div class="logo">✻</div><p>How can I help today?</p></div>';
+  input.focus();
+});
+</script>
+</body>
+</html>
