@@ -124,6 +124,17 @@ const server = http.createServer(async (req, res) => {
       return res.writeHead(204).end();
     }
     if (req.method === "GET" && url.pathname === "/api/integrations") return json(res, integrations.status);
+    const im = url.pathname.match(/^\/api\/integrations\/([^/]+)\/(connect|signout)$/);
+    if (req.method === "POST" && im) {
+      const name = decodeURIComponent(im[1]);
+      try {
+        if (im[2] === "connect") await integrations.signIn(name); // opens the browser on this computer
+        else await integrations.signOut(name);
+      } catch (e) {
+        return res.writeHead(400).end((e as Error).message);
+      }
+      return json(res, integrations.status);
+    }
     if (req.method === "GET" && (req.url === "/" || req.url === "/index.html")) {
       const html = await fs.readFile(path.join(PUBLIC, "index.html"));
       return res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(html);

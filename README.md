@@ -75,31 +75,64 @@ Mini Claude connects to other services through **MCP** (Model Context Protocol),
 
 Then you can ask things like *"what open issues do I have on the booking portal?"* or *"open a PR with this fix"*.
 
-**More integrations** are already in `mcp.json`, switched off. To use one, delete its `"disabled": true` line and add the token it mentions to `.env`:
+**More integrations** are already in `mcp.json`, switched off. To use one, delete its `"disabled": true` line:
 
-| Name | What it does | Needs |
+| Name | What it does | How you connect |
 |---|---|---|
+| `gmail` | Search, read and draft emails | Browser sign-in (one-time Google setup below) |
+| `drive` | Search and read Google Drive files | Browser sign-in (one-time Google setup below) |
+| `linear` | Linear issues and projects | Browser sign-in |
+| `notion` | Search and edit Notion pages | Browser sign-in |
+| `sentry` | Sentry errors and issues | Browser sign-in |
 | `browser` | Opens and clicks through web pages in a real browser | nothing |
 | `docs` | Up-to-date docs for code libraries | nothing |
-| `notion` | Search and edit Notion pages | `NOTION_TOKEN` |
-| `stripe` | Customers, invoices, payment links | `STRIPE_SECRET_KEY` (use a test or restricted key) |
-| `supabase` | Database tables and SQL (read-only by default) | `SUPABASE_ACCESS_TOKEN` |
+| `stripe` | Customers, invoices, payment links | `STRIPE_SECRET_KEY` in `.env` (use a test or restricted key) |
+| `supabase` | Database tables and SQL (read-only by default) | `SUPABASE_ACCESS_TOKEN` in `.env` |
+
+### Signing in with your browser
+
+For services marked "Browser sign-in", sign in once with **any** of these:
+- `npm run connect` signs in to everything that needs it. Your browser opens; approve access, then come back.
+- In Mini Claude Code, type `/connect gmail` (or `/signout gmail`).
+- On the chat page, open **Integrations** and click **Sign in**.
+
+Your login is saved in `data/oauth/` on your computer (git-ignored, never committed). It renews itself, so you normally sign in only once. `npm run connect -- --signout gmail` forgets it.
+
+### Gmail and Google Drive (one-time setup)
+
+Google doesn't let apps register themselves, so you need your own free "sign-in app" in Google Cloud. It takes about 5 minutes:
+
+1. Go to https://console.cloud.google.com and create a project (any name).
+2. In **APIs & Services → Library**, search for and enable the Gmail and Google Drive MCP APIs. Enable the regular Gmail API and Google Drive API too.
+3. In **APIs & Services → OAuth consent screen**, choose **External**, fill in the app name and your email, and add **your own Gmail address as a test user**.
+4. In **APIs & Services → Credentials**, click **Create credentials → OAuth client ID**, and choose **Desktop app**.
+5. Copy the client ID and secret into `.env`:
+   ```
+   GOOGLE_CLIENT_ID=1234-abc.apps.googleusercontent.com
+   GOOGLE_CLIENT_SECRET=GOCSPX-...
+   ```
+6. In `mcp.json`, remove `"disabled": true` from `gmail` and/or `drive`, then run `npm run connect`.
+
+Google shows a "Google hasn't verified this app" warning. That's expected for your own private app: click **Continue**.
+
+If something doesn't match these steps, Google's own guides are the reference: [Gmail MCP server](https://developers.google.com/workspace/gmail/api/guides/configure-mcp-server) · [Drive MCP server](https://developers.google.com/workspace/drive/api/guides/configure-mcp-server). If Google asks for specific permissions, add them to the server's `"oauth"` block in `mcp.json` as `"scopes": ["https://www.googleapis.com/auth/gmail.readonly"]`.
 
 **Adding any other service:** most services publish an MCP server. Add it to `mcp.json` in one of these forms:
 
 ```json
+"name": { "url": "https://example.com/mcp", "oauth": true }
 "name": { "type": "http", "url": "https://example.com/mcp", "headers": { "Authorization": "Bearer ${MY_TOKEN}" } }
 "name": { "command": "npx", "args": ["-y", "some-mcp-server"], "env": { "API_KEY": "${MY_TOKEN}" } }
 ```
 
-`${MY_TOKEN}` is read from `.env`, so tokens never go in `mcp.json`. A server whose token isn't set is skipped and the app tells you which variable to set.
+The first form is for services with browser sign-in. If the service needs its own app registration (like Google), use `"oauth": { "clientId": "${MY_CLIENT_ID}", "clientSecret": "${MY_CLIENT_SECRET}" }`. `${MY_TOKEN}` is read from `.env`, so tokens never go in `mcp.json`. A server whose token isn't set is skipped and the app tells you which variable to set.
 
 **Safety:**
 - In **Mini Claude Code**, any integration action that changes something (creating an issue, merging a PR, sending a message) asks you first, the same as file edits. Lookups that the service marks as read-only run without asking.
 - The **chat page** has no approval prompts, so it only gets the read-only lookups. Use Mini Claude Code for actions.
 - Type `/integrations` in Mini Claude Code to see what's connected.
 
-**Not supported yet:** services that only allow sign-in through a browser pop-up (OAuth), such as Gmail and Google Drive. Only services that accept a token or key work for now.
+Note: integrations you connect here are separate from the connectors in your claude.ai account. You sign in to each one again here.
 
 ## Your old Claude history
 
@@ -146,6 +179,8 @@ src/
   tools.ts        the agent's tools + safety checks (stays inside the project folder)
   agent.ts        the agent loop: ask Claude → run the tools it asks for → send results back → repeat
   integrations.ts connects to the MCP servers in mcp.json (GitHub, …)
+  oauth.ts        browser sign-in for integrations; saves logins in data/oauth/
+  connect.ts      the `npm run connect` command
   cli.ts          terminal UI for the agent, with approval prompts
   chat-server.ts  small web server for the chat page (streams replies, serves history)
   history.ts      reads claude.ai exports and Claude Code logs; searches imported history

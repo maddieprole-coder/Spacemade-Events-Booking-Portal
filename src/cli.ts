@@ -65,7 +65,11 @@ function banner() {
 
 function showIntegrations() {
   const parts = integrations.status.map((s) =>
-    s.ok ? c.green(`${s.name} ✓`) + c.dim(` (${s.tools} tools)`) : c.dim(`${s.name} ✗ ${s.message ?? ""}`),
+    s.ok
+      ? c.green(`${s.name} ✓`) + c.dim(` (${s.tools} tools)`)
+      : s.needsSignIn
+        ? c.yellow(`${s.name}: sign in with /connect ${s.name}`)
+        : c.dim(`${s.name} ✗ ${s.message ?? ""}`),
   );
   console.log(c.dim("  integrations: ") + (parts.length ? parts.join(c.dim(", ")) : c.dim(`none (add them in ${CONFIG_PATH})`)));
   console.log(c.dim("  web search: on"));
@@ -74,6 +78,8 @@ function showIntegrations() {
 const HELP = `Commands:
   /clear          start a new conversation
   /integrations   show connected integrations
+  /connect NAME   sign in to an integration in your browser (e.g. /connect gmail)
+  /signout NAME   forget the saved login for an integration
   /exit           quit
 Anything else is sent to Claude. Start with --yes to skip approval prompts (careful!).`;
 
@@ -93,6 +99,22 @@ async function main() {
     if (input === "/exit" || input === "/quit") break;
     if (input === "/integrations") {
       showIntegrations();
+      continue;
+    }
+    const m = input.match(/^\/(connect|signout)\s+(\S+)$/);
+    if (m) {
+      try {
+        if (m[1] === "signout") {
+          await integrations.signOut(m[2]);
+          console.log(c.dim(`Signed out of ${m[2]}.`));
+        } else {
+          console.log(c.dim(`Opening your browser to sign in to ${m[2]}… (waiting up to 5 minutes)`));
+          const st = await integrations.signIn(m[2]);
+          console.log(st.ok ? c.green(`✓ ${m[2]} connected (${st.tools} tools)`) : c.red(`✗ ${m[2]}: ${st.message}`));
+        }
+      } catch (e) {
+        console.log(c.red((e as Error).message));
+      }
       continue;
     }
     if (input === "/help") {

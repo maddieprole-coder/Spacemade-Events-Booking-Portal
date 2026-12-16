@@ -7,7 +7,8 @@
     "chat": "tsx src/chat-server.ts",
     "typecheck": "tsc",
     "start": "tsx src/chat-server.ts",
-    "import": "tsx src/import-history.ts"
+    "import": "tsx src/import-history.ts",
+    "connect": "tsx src/connect.ts"
   },
   "repository": {
     "type": "git",

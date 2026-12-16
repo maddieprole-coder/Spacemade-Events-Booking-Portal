@@ -5,6 +5,9 @@ import { mcpTool, type MCPCallToolResultLike } from "@anthropic-ai/sdk/helpers/b
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
+import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
+import { SavedLoginProvider, startCallbackServer, type OAuthConfig } from "./oauth.js";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,6 +19,8 @@ export interface ServerConfig {
   env?: Record<string, string>;
   url?: string;
   headers?: Record<string, string>;
+  /** Browser sign-in. `true` for services that register the app automatically. */
+  oauth?: boolean | OAuthConfig;
   disabled?: boolean;
   description?: string;
 }
@@ -33,6 +38,11 @@ export interface ServerStatus {
   ok: boolean;
   tools: number;
   message?: string;
+  /** True when the service needs a browser sign-in. */
+  needsSignIn?: boolean;
+  /** True when a saved browser login is used. */
+  signedIn?: boolean;
+  description?: string;
 }
 
 const REPO_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -55,9 +65,23 @@ const expandAll = (o?: Record<string, string>) =>
 const toolName = (server: string, tool: string) =>
   `mcp__${server}__${tool}`.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 64);
 
+/** HTTP servers use browser sign-in when configured, or when no token header is set. */
+function oauthConfig(cfg: ServerConfig): OAuthConfig | undefined {
+  if (!cfg.url || cfg.oauth === false) return undefined;
+  if (cfg.oauth === undefined && Object.keys(cfg.headers ?? {}).some((h) => h.toLowerCase() === "authorization")) return undefined;
+  const o: OAuthConfig = typeof cfg.oauth === "object" ? cfg.oauth : {};
+  return {
+    clientId: o.clientId ? expand(o.clientId) : undefined,
+    clientSecret: o.clientSecret ? expand(o.clientSecret) : undefined,
+    scopes: o.scopes,
+    authParams: o.authParams,
+  };
+}
+
 export class Integrations {
   private entries = new Map<string, Entry>();
-  private clients: Client[] = [];
+  private clients = new Map<string, Client>();
+  private configs: Record<string, ServerConfig> = {};
   status: ServerStatus[] = [];
 
   /** Connect to every server in mcp.json. Servers that fail are reported, not fatal. */
@@ -72,40 +96,103 @@ export class Integrations {
       }
       return self;
     }
-    const servers = Object.entries(config.mcpServers ?? {}).filter(([, s]) => !s.disabled);
-    await Promise.all(servers.map(([name, s]) => self.connect(name, s)));
-    self.status.sort((a, b) => a.name.localeCompare(b.name));
+    self.configs = Object.fromEntries(Object.entries(config.mcpServers ?? {}).filter(([, s]) => !s.disabled));
+    await Promise.all(Object.entries(self.configs).map(([name, s]) => self.connect(name, s, false)));
     return self;
   }
 
-  private async connect(name: string, cfg: ServerConfig): Promise<void> {
-    let transport;
+  /** Names of configured services that use browser sign-in. */
+  signInServers(): string[] {
+    return Object.entries(this.configs)
+      .filter(([, c]) => {
+        try {
+          return !!oauthConfig(c);
+        } catch {
+          return true; // e.g. client ID not set yet; connect() will say so
+        }
+      })
+      .map(([n]) => n);
+  }
+
+  /** Open the browser to sign in to one service, then connect it. */
+  async signIn(name: string): Promise<ServerStatus> {
+    const cfg = this.configs[name];
+    if (!cfg) throw new Error(`No integration called "${name}" (is it switched on in mcp.json?)`);
+    await this.disconnect(name);
+    await this.connect(name, cfg, true);
+    return this.status.find((s) => s.name === name)!;
+  }
+
+  /** Forget the saved login for a service and disconnect it. */
+  async signOut(name: string): Promise<void> {
+    const cfg = this.configs[name];
+    if (!cfg) throw new Error(`No integration called "${name}"`);
+    await new SavedLoginProvider(name, {}, false).signOut();
+    await this.disconnect(name);
+    await this.connect(name, cfg, false);
+  }
+
+  private async disconnect(name: string) {
+    await this.clients.get(name)?.close().catch(() => {});
+    this.clients.delete(name);
+    for (const [k, e] of this.entries) if (e.server === name) this.entries.delete(k);
+    this.status = this.status.filter((s) => s.name !== name);
+  }
+
+  private setStatus(st: ServerStatus) {
+    st.description = this.configs[st.name]?.description;
+    this.status = this.status.filter((s) => s.name !== st.name).concat(st).sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  private async connect(name: string, cfg: ServerConfig, interactive: boolean): Promise<void> {
+    let makeTransport: () => Transport;
+    let login: SavedLoginProvider | undefined;
     try {
       if (cfg.url) {
-        transport = new StreamableHTTPClientTransport(new URL(expand(cfg.url)), {
-          requestInit: { headers: expandAll(cfg.headers) },
-        });
+        const url = new URL(expand(cfg.url));
+        const headers = expandAll(cfg.headers);
+        const oauth = oauthConfig(cfg);
+        if (oauth) login = new SavedLoginProvider(name, oauth, interactive);
+        makeTransport = () => new StreamableHTTPClientTransport(url, { requestInit: { headers }, authProvider: login });
       } else if (cfg.command) {
-        transport = new StdioClientTransport({
+        const params = {
           command: expand(cfg.command),
           args: (cfg.args ?? []).map(expand),
           env: { ...(process.env as Record<string, string>), ...expandAll(cfg.env) },
-          stderr: "ignore",
-        });
+          stderr: "ignore" as const,
+        };
+        makeTransport = () => new StdioClientTransport(params);
       } else {
         throw new Error('needs either "url" or "command"');
       }
     } catch (e) {
       const message = e instanceof MissingVar ? `set ${e.message} in .env to turn this on` : (e as Error).message;
-      this.status.push({ name, ok: false, tools: 0, message });
+      this.setStatus({ name, ok: false, tools: 0, message });
       return;
     }
 
-    const client = new Client({ name: "mini-claude", version: "1.0.0" });
+    // For a browser sign-in, listen for the redirect before the sign-in page opens.
+    const callback = interactive && login ? startCallbackServer() : undefined;
+    let client = new Client({ name: "mini-claude", version: "1.0.0" });
     try {
-      await withTimeout(client.connect(transport), 30_000, "timed out connecting");
+      let transport = makeTransport();
+      try {
+        await withTimeout(client.connect(transport), 30_000, "timed out connecting");
+      } catch (e) {
+        if (!(e instanceof UnauthorizedError) || !login) throw e;
+        if (!callback) {
+          this.setStatus({ name, ok: false, tools: 0, needsSignIn: true, message: "needs sign-in" });
+          return;
+        }
+        const code = await callback.code;
+        await (transport as StreamableHTTPClientTransport).finishAuth(code);
+        client = new Client({ name: "mini-claude", version: "1.0.0" });
+        transport = makeTransport();
+        await withTimeout(client.connect(transport), 30_000, "timed out connecting after sign-in");
+      }
       const { tools } = await withTimeout(client.listTools(), 30_000, "timed out listing tools");
-      this.clients.push(client);
+      this.clients.set(name, client);
+      const c = client;
       for (const t of tools) {
         const prefixed = toolName(name, t.name);
         let lastError = false;
@@ -113,7 +200,7 @@ export class Integrations {
         // calls the server with the tool's real name and remembers if it failed.
         const proxy = {
           callTool: async (p: { name: string; arguments?: Record<string, unknown> }) => {
-            const r = (await client.callTool({ name: t.name, arguments: p.arguments })) as MCPCallToolResultLike;
+            const r = (await c.callTool({ name: t.name, arguments: p.arguments })) as MCPCallToolResultLike;
             lastError = !!r.isError;
             return r;
           },
@@ -132,10 +219,12 @@ export class Integrations {
           },
         });
       }
-      this.status.push({ name, ok: true, tools: tools.length });
+      this.setStatus({ name, ok: true, tools: tools.length, signedIn: login ? await login.hasLogin() : undefined });
     } catch (e) {
-      this.status.push({ name, ok: false, tools: 0, message: (e as Error).message });
+      this.setStatus({ name, ok: false, tools: 0, message: (e as Error).message, needsSignIn: e instanceof UnauthorizedError });
       client.close().catch(() => {});
+    } finally {
+      callback?.close();
     }
   }
 
@@ -169,7 +258,7 @@ export class Integrations {
   }
 
   async close(): Promise<void> {
-    await Promise.all(this.clients.map((c) => c.close().catch(() => {})));
+    await Promise.all([...this.clients.values()].map((c) => c.close().catch(() => {})));
   }
 }
 

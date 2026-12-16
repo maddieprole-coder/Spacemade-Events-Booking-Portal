@@ -78,6 +78,19 @@
   mark { background: #f5c26b; color: #1f1e1d; border-radius: 3px; padding: 0 1px; }
   .steps .step { font-style: normal; font-size: 13px; margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .steps:not(:empty) { margin-bottom: 10px; }
+  #intPanel { position: absolute; right: 20px; top: 58px; width: 380px; max-height: 70vh; overflow-y: auto; z-index: 10;
+              background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+              box-shadow: 0 8px 30px rgba(0,0,0,.12); padding: 12px; }
+  .int-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
+  .int-head .status { font-size: 12px; }
+  .int { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); }
+  .int .name { font-weight: 600; font-size: 14px; }
+  .int .desc { color: var(--muted); font-size: 12px; line-height: 1.35; }
+  .int .state { font-size: 12px; }
+  .int .state.ok { color: #2e8b57; } .int .state.bad { color: #c0392b; }
+  .int button { font-size: 13px; padding: 4px 10px; white-space: nowrap; }
+  .int button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .int-foot { font-size: 12px; margin-top: 8px; font-style: normal; }
   .hdr-btns { display: flex; gap: 8px; }
   .hint { color: var(--muted); font-size: 12px; text-align: center; margin-top: 6px; }
 </style>
@@ -85,8 +98,13 @@
 <body>
 <header>
   <h1><span>✻</span> Mini Claude Chat</h1>
-  <div class="hdr-btns"><button id="histBtn">History</button><button id="new">New chat</button></div>
+  <div class="hdr-btns"><button id="intBtn">Integrations</button><button id="histBtn">History</button><button id="new">New chat</button></div>
 </header>
+<div id="intPanel" hidden>
+  <div class="int-head"><b>Integrations</b><span class="status">Chat can look things up. Use Mini Claude Code (npm run code) to make changes.</span></div>
+  <div id="intList"></div>
+  <div class="status int-foot">Add or switch on services in <code>mcp.json</code>, then restart. Web search is always on.</div>
+</div>
 <div class="layout">
 <aside id="side">
   <div class="side-top">
@@ -159,6 +177,38 @@ function addMessage(role, text = "") {
   scroller.scrollTop = scroller.scrollHeight;
   return el;
 }
+
+// ---------------- Integrations ----------------
+const intPanel = document.getElementById("intPanel");
+const intList = document.getElementById("intList");
+function renderIntegrations(list) {
+  if (!list.length) { intList.innerHTML = '<div class="status">No integrations switched on.</div>'; return; }
+  intList.innerHTML = "";
+  for (const s of list) {
+    const row = document.createElement("div");
+    row.className = "int";
+    const state = s.ok ? `<span class="state ok">● Connected · ${s.tools} tools</span>`
+      : s.needsSignIn ? '<span class="state">Not signed in</span>'
+      : `<span class="state bad">${esc(s.message ?? "Not connected")}</span>`;
+    row.innerHTML = `<div><div class="name">${esc(s.name)}</div><div class="desc">${esc(s.description ?? "")}</div>${state}</div>`;
+    const btn = document.createElement("button");
+    if (s.needsSignIn) { btn.textContent = "Sign in"; btn.className = "primary"; btn.onclick = () => act(s.name, "connect", btn); row.append(btn); }
+    else if (s.signedIn) { btn.textContent = "Sign out"; btn.onclick = () => act(s.name, "signout", btn); row.append(btn); }
+    intList.append(row);
+  }
+}
+async function loadIntegrations() { renderIntegrations(await (await fetch("/api/integrations")).json()); }
+async function act(name, action, btn) {
+  btn.disabled = true;
+  btn.textContent = action === "connect" ? "Finish in browser…" : "Signing out…";
+  const r = await fetch(`/api/integrations/${encodeURIComponent(name)}/${action}`, { method: "POST" });
+  if (!r.ok) alert(await r.text());
+  loadIntegrations();
+}
+document.getElementById("intBtn").addEventListener("click", () => {
+  intPanel.hidden = !intPanel.hidden;
+  if (!intPanel.hidden) loadIntegrations();
+});
 
 // ---------------- History ----------------
 const side = document.getElementById("side");
