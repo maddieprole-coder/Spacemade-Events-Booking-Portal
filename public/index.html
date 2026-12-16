@@ -48,14 +48,56 @@
              font: inherit; max-height: 200px; padding: 6px 0; }
   #send { background: var(--accent); border-color: var(--accent); color: white; padding: 6px 14px; }
   #send:disabled { opacity: 0.5; cursor: default; }
+  /* History sidebar */
+  .layout { flex: 1; display: flex; min-height: 0; }
+  .col { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  #side { width: 340px; border-right: 1px solid var(--border); display: none; flex-direction: column;
+          background: var(--panel); min-height: 0; }
+  #side.open { display: flex; }
+  .side-top { padding: 12px; border-bottom: 1px solid var(--border); }
+  #q { width: 100%; font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border);
+       background: var(--bg); color: var(--text); outline: 0; }
+  #q:focus { border-color: var(--accent); }
+  .tabs { display: flex; gap: 6px; margin-top: 8px; }
+  .tabs button { flex: 1; font-size: 13px; padding: 4px 6px; }
+  .tabs button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #results { overflow-y: auto; flex: 1; }
+  .count { color: var(--muted); font-size: 12px; padding: 8px 12px 0; }
+  .item { padding: 10px 12px; border-bottom: 1px solid var(--border); cursor: pointer; }
+  .item:hover, .item.on { background: var(--user); }
+  .item .t { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .meta { color: var(--muted); font-size: 12px; margin: 2px 0; }
+  .item .snip { color: var(--muted); font-size: 13px; line-height: 1.4; max-height: 2.8em; overflow: hidden; }
+  .badge { font-size: 11px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--border); margin-right: 4px; }
+  .badge.code { color: var(--accent); border-color: var(--accent); }
+  .side-empty { padding: 20px; color: var(--muted); font-size: 14px; }
+  .side-empty code { font-size: 12px; }
+  .banner { background: var(--user); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px;
+            margin-bottom: 20px; display: flex; gap: 12px; align-items: center; justify-content: space-between; font-size: 14px; }
+  .banner button { background: var(--accent); border-color: var(--accent); color: #fff; white-space: nowrap; }
+  mark { background: #f5c26b; color: #1f1e1d; border-radius: 3px; padding: 0 1px; }
+  .hdr-btns { display: flex; gap: 8px; }
   .hint { color: var(--muted); font-size: 12px; text-align: center; margin-top: 6px; }
 </style>
 </head>
 <body>
 <header>
   <h1><span>✻</span> Mini Claude Chat</h1>
-  <button id="new">New chat</button>
+  <div class="hdr-btns"><button id="histBtn">History</button><button id="new">New chat</button></div>
 </header>
+<div class="layout">
+<aside id="side">
+  <div class="side-top">
+    <input id="q" type="search" placeholder="Search old chats and code sessions…" />
+    <div class="tabs">
+      <button data-src="" class="on">All</button>
+      <button data-src="claude.ai">Chats</button>
+      <button data-src="claude-code">Code</button>
+    </div>
+  </div>
+  <div id="results"></div>
+</aside>
+<div class="col">
 <main id="scroller">
   <div id="log">
     <div class="empty" id="empty"><div class="logo">✻</div><p>How can I help today?</p></div>
@@ -68,6 +110,8 @@
   </div>
   <div class="hint">Enter to send · Shift+Enter for a new line</div>
 </form>
+</div>
+</div>
 
 <script>
 const log = document.getElementById("log");
@@ -114,7 +158,101 @@ function addMessage(role, text = "") {
   return el;
 }
 
+// ---------------- History ----------------
+const side = document.getElementById("side");
+const results = document.getElementById("results");
+const q = document.getElementById("q");
+let source = "";
+let viewing = null; // old conversation shown read-only until you continue it
+
+const fmtDate = (iso) => iso ? new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "";
+
+async function loadResults() {
+  const params = new URLSearchParams({ q: q.value, source });
+  const hits = await (await fetch("/api/history?" + params)).json();
+  if (!hits.length) {
+    results.innerHTML = q.value
+      ? '<div class="side-empty">No matches.</div>'
+      : '<div class="side-empty">No history imported yet.<br><br>Claude Code sessions on this computer:<br><code>npm run import</code><br><br>claude.ai chats: export them (Settings → Privacy → Export data), then:<br><code>npm run import -- path/to/export.zip</code></div>';
+    return;
+  }
+  results.innerHTML = `<div class="count">${hits.length}${hits.length === 200 ? "+" : ""} conversation${hits.length === 1 ? "" : "s"}</div>` +
+    hits.map((h) => `<div class="item${viewing?.id === h.id ? " on" : ""}" data-id="${esc(h.id)}">
+      <div class="t">${esc(h.title)}</div>
+      <div class="meta"><span class="badge ${h.source === "claude-code" ? "code" : ""}">${h.source === "claude-code" ? "Code" : "Chat"}</span>${esc(h.project ?? "")} ${h.project ? "· " : ""}${fmtDate(h.updatedAt)} · ${h.messageCount} msgs</div>
+      <div class="snip">${esc(h.snippet)}</div></div>`).join("");
+}
+
+function highlight(root, term) {
+  if (!term) return null;
+  const lower = term.toLowerCase();
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  let first = null;
+  for (const node of nodes) {
+    const text = node.nodeValue;
+    let i = text.toLowerCase().indexOf(lower);
+    if (i < 0) continue;
+    const frag = document.createDocumentFragment();
+    let last = 0;
+    while (i >= 0) {
+      frag.append(text.slice(last, i));
+      const m = document.createElement("mark");
+      m.textContent = text.slice(i, i + term.length);
+      frag.append(m);
+      first ??= m;
+      last = i + term.length;
+      i = text.toLowerCase().indexOf(lower, last);
+    }
+    frag.append(text.slice(last));
+    node.replaceWith(frag);
+  }
+  return first;
+}
+
+async function openConversation(id) {
+  const conv = await (await fetch("/api/history/" + encodeURIComponent(id))).json();
+  viewing = conv;
+  conversationId = null;
+  log.innerHTML = "";
+  const banner = document.createElement("div");
+  banner.className = "banner";
+  banner.innerHTML = `<span><b>${esc(conv.title)}</b><br>${conv.source === "claude-code" ? "Claude Code session" : "claude.ai chat"} · ${fmtDate(conv.createdAt)}${conv.project ? " · " + esc(conv.project) : ""}</span>`;
+  const btn = document.createElement("button");
+  btn.textContent = "Continue this chat";
+  btn.onclick = () => { input.focus(); input.placeholder = "Reply to continue this chat…"; };
+  banner.append(btn);
+  log.append(banner);
+  for (const m of conv.messages) addMessage(m.role, m.role === "user" ? m.text : markdown(m.text));
+  const first = highlight(log, q.value.trim());
+  (first ?? banner).scrollIntoView({ block: "center" });
+  input.placeholder = "Reply to continue this chat…";
+  loadResults();
+}
+
+async function continueViewing() {
+  const r = await (await fetch(`/api/history/${encodeURIComponent(viewing.id)}/continue`, { method: "POST" })).json();
+  conversationId = r.conversationId;
+  viewing = null;
+}
+
+let searchTimer;
+q.addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(loadResults, 200); });
+document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x === b));
+  source = b.dataset.src; loadResults();
+}));
+results.addEventListener("click", (e) => { const it = e.target.closest(".item"); if (it) openConversation(it.dataset.id); });
+document.getElementById("histBtn").addEventListener("click", () => {
+  side.classList.toggle("open");
+  if (side.classList.contains("open")) { loadResults(); q.focus(); }
+});
+
 async function sendMessage(text) {
+  if (viewing) {
+    try { await continueViewing(); } catch (err) { addMessage("assistant", "").textContent = "Couldn't continue: " + err.message; return; }
+  }
   busy = true; sendBtn.disabled = true;
   addMessage("user", text);
   const out = addMessage("assistant", '<span class="status">Thinking…</span>');
@@ -167,7 +305,7 @@ input.addEventListener("keydown", (e) => {
 input.addEventListener("input", () => { input.style.height = "auto"; input.style.height = input.scrollHeight + "px"; });
 document.getElementById("new").addEventListener("click", () => {
   if (conversationId) fetch("/api/reset", { method: "POST", body: JSON.stringify({ conversationId }) });
-  conversationId = null;
+  conversationId = null; viewing = null; input.placeholder = "Message Claude…";
   log.innerHTML = '<div class="empty" id="empty"><div class="logo">✻</div><p>How can I help today?</p></div>';
   input.focus();
 });

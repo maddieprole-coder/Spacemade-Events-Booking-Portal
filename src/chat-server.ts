@@ -6,6 +6,7 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CHAT_EFFORT, client, FALLBACK_BETA, FALLBACKS, MODEL } from "./config.js";
+import { getConversation, searchHistory, type Source } from "./history.js";
 
 const PORT = Number(process.env.PORT ?? 3000);
 const HOST = process.env.HOST ?? "127.0.0.1"; // local only by default
@@ -84,8 +85,43 @@ async function handleChat(req: http.IncomingMessage, res: http.ServerResponse) {
   res.end();
 }
 
+const json = (res: http.ServerResponse, data: unknown) =>
+  res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(data));
+
+const MAX_CONTEXT_CHARS = 400_000; // keep "continue" requests a sensible size
+
+/** Start a new live conversation that carries an old one as context. */
+async function continueFromHistory(id: string, res: http.ServerResponse) {
+  const old = await getConversation(id);
+  if (!old) return res.writeHead(404).end("Not found");
+  let msgs = old.messages;
+  let size = 0;
+  let from = msgs.length;
+  while (from > 0 && size + msgs[from - 1].text.length < MAX_CONTEXT_CHARS) size += msgs[--from].text.length;
+  msgs = msgs.slice(from);
+  const history: Anthropic.Beta.BetaMessageParam[] = [];
+  const intro = `(This continues an earlier ${old.source === "claude-code" ? "Claude Code session" : "conversation"}: "${old.title}"${from > 0 ? ", earlier messages omitted" : ""}.)`;
+  if (msgs[0]?.role !== "user") history.push({ role: "user", content: intro });
+  msgs.forEach((m, i) => history.push({ role: m.role, content: i === 0 && m.role === "user" ? `${intro}\n\n${m.text}` : m.text }));
+  const newId = randomUUID();
+  conversations.set(newId, history);
+  json(res, { conversationId: newId, title: old.title, messages: msgs });
+}
+
 const server = http.createServer(async (req, res) => {
   try {
+    const url = new URL(req.url ?? "/", "http://localhost");
+    if (req.method === "GET" && url.pathname === "/api/history") {
+      const source = url.searchParams.get("source") as Source | null;
+      return json(res, await searchHistory(url.searchParams.get("q") ?? "", source ?? undefined));
+    }
+    const m = url.pathname.match(/^\/api\/history\/([^/]+)(\/continue)?$/);
+    if (m) {
+      const id = decodeURIComponent(m[1]);
+      if (req.method === "POST" && m[2]) return await continueFromHistory(id, res);
+      const conv = await getConversation(id);
+      return conv ? json(res, conv) : res.writeHead(404).end("Not found");
+    }
     if (req.method === "POST" && req.url === "/api/chat") return await handleChat(req, res);
     if (req.method === "POST" && req.url === "/api/reset") {
       const { conversationId } = await readJson(req);

@@ -1,3 +1,6 @@
 node_modules/
 .env
 *.log
+
+# Your imported Claude history (private, never committed)
+data/

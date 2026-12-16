@@ -62,6 +62,31 @@ npm run chat
 
 Open http://localhost:3000. The server only listens on your own computer by default. Conversations are kept in memory until you restart the server or click **New chat**.
 
+## Your old Claude history
+
+You can import your past Claude chats and Claude Code sessions, then search and reopen them from the **History** button on the chat page.
+
+**Claude Code sessions** (the ones saved on this computer):
+
+```bash
+npm run import
+```
+
+**claude.ai chats**: go to claude.ai → Settings → Privacy → **Export data**. You get an email with a `.zip` file. Download it, then run:
+
+```bash
+npm run import -- ~/Downloads/your-export.zip
+```
+
+Then run `npm run chat` and click **History**:
+- Search finds words in titles and in every message. Matches are highlighted.
+- The **All / Chats / Code** tabs filter by where the conversation came from.
+- Click a conversation to read it. Type a reply (or click **Continue this chat**) and Claude picks it up with the old conversation as context.
+
+You can run the import again at any time. It updates conversations you already imported and doesn't add duplicates.
+
+Your history is saved in `data/history.json` on your computer only. `data/` is git-ignored, so it's never committed or pushed.
+
 ## Settings
 
 Put these in `.env` (all optional):
@@ -82,7 +107,9 @@ src/
   tools.ts        the agent's tools + safety checks (stays inside the project folder)
   agent.ts        the agent loop: ask Claude → run the tools it asks for → send results back → repeat
   cli.ts          terminal UI for the agent, with approval prompts
-  chat-server.ts  small web server for the chat page (streams replies)
+  chat-server.ts  small web server for the chat page (streams replies, serves history)
+  history.ts      reads claude.ai exports and Claude Code logs; searches imported history
+  import-history.ts  the `npm run import` command
 public/
   index.html      the chat page
 ```

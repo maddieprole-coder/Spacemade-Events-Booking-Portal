@@ -6,7 +6,8 @@
     "code": "tsx src/cli.ts",
     "chat": "tsx src/chat-server.ts",
     "typecheck": "tsc",
-    "start": "tsx src/chat-server.ts"
+    "start": "tsx src/chat-server.ts",
+    "import": "tsx src/import-history.ts"
   },
   "repository": {
     "type": "git",
@@ -21,6 +22,7 @@
   "homepage": "https://github.com/maddieprole-coder/Spacemade-Events-Booking-Portal#readme",
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",
+    "fflate": "^0.8.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {
