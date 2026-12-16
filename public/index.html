@@ -76,6 +76,8 @@
             margin-bottom: 20px; display: flex; gap: 12px; align-items: center; justify-content: space-between; font-size: 14px; }
   .banner button { background: var(--accent); border-color: var(--accent); color: #fff; white-space: nowrap; }
   mark { background: #f5c26b; color: #1f1e1d; border-radius: 3px; padding: 0 1px; }
+  .steps .step { font-style: normal; font-size: 13px; margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .steps:not(:empty) { margin-bottom: 10px; }
   .hdr-btns { display: flex; gap: 8px; }
   .hint { color: var(--muted); font-size: 12px; text-align: center; margin-top: 6px; }
 </style>
@@ -255,7 +257,12 @@ async function sendMessage(text) {
   }
   busy = true; sendBtn.disabled = true;
   addMessage("user", text);
-  const out = addMessage("assistant", '<span class="status">Thinking…</span>');
+  const msg = addMessage("assistant", "");
+  const steps = document.createElement("div");
+  steps.className = "steps";
+  const out = document.createElement("div");
+  out.innerHTML = '<span class="status">Thinking…</span>';
+  msg.append(steps, out);
   let reply = "";
 
   try {
@@ -279,14 +286,21 @@ async function sendMessage(text) {
         const ev = JSON.parse(raw.slice(6));
         if (ev.type === "start") conversationId = ev.conversationId;
         else if (ev.type === "text") { reply += ev.text; out.innerHTML = markdown(reply); }
-        else if (ev.type === "error") { out.classList.add("error"); out.textContent = ev.message; }
+        else if (ev.type === "tool") {
+          const step = document.createElement("div");
+          step.className = "status step";
+          step.textContent = (ev.summary.startsWith("Web search") ? "🔎 " : ev.summary.startsWith("Fetch") ? "🌐 " : "🔌 ") + ev.summary;
+          steps.append(step);
+        }
+        else if (ev.type === "notice") { const n = document.createElement("div"); n.className = "status"; n.textContent = ev.message; steps.append(n); }
+        else if (ev.type === "error") { msg.classList.add("error"); out.textContent = ev.message; }
         else if (ev.type === "done" && ev.truncated) out.innerHTML += '<p class="status">(reply cut off at the length limit)</p>';
         const nearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 120;
         if (nearBottom) scroller.scrollTop = scroller.scrollHeight;
       }
     }
   } catch (err) {
-    out.classList.add("error");
+    msg.classList.add("error");
     out.textContent = "Couldn't reach the server: " + err.message;
   }
   busy = false; sendBtn.disabled = false; input.focus();

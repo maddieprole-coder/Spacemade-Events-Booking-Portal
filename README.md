@@ -5,7 +5,7 @@ Your own small Claude Code and Claude chat, living in this repo.
 | What | Command | What it does |
 |---|---|---|
 | **Mini Claude Code** | `npm run code` | A coding agent in your terminal. It can look through your project, read and edit files, and run commands. It asks you first before it changes a file or runs a command. |
-| **Mini Claude Chat** | `npm run chat` | A chat page in your browser at http://localhost:3000, like claude.ai. |
+| **Mini Claude Chat** | `npm run chat` | A chat page in your browser at http://localhost:3000, like claude.ai. It can search the web and look things up in your integrations. |
 
 Both use **Claude Opus 5.5** through the Claude API.
 
@@ -62,6 +62,45 @@ npm run chat
 
 Open http://localhost:3000. The server only listens on your own computer by default. Conversations are kept in memory until you restart the server or click **New chat**.
 
+## Integrations (GitHub and more)
+
+Mini Claude connects to other services through **MCP** (Model Context Protocol), the same system Claude Code uses. The servers are listed in [`mcp.json`](mcp.json), which uses the same format as Claude Code's `.mcp.json`.
+
+**Web search and web page reading** are always on. They need no setup.
+
+**GitHub** is set up already. To turn it on:
+1. Create a token at https://github.com/settings/personal-access-tokens. Give it access to the repos you want and the permissions you want Claude to have, e.g. Contents, Issues and Pull requests.
+2. Add it to `.env`: `GITHUB_TOKEN=github_pat_...`
+3. Restart. You'll see `integrations: github ✓` when Mini Claude Code starts.
+
+Then you can ask things like *"what open issues do I have on the booking portal?"* or *"open a PR with this fix"*.
+
+**More integrations** are already in `mcp.json`, switched off. To use one, delete its `"disabled": true` line and add the token it mentions to `.env`:
+
+| Name | What it does | Needs |
+|---|---|---|
+| `browser` | Opens and clicks through web pages in a real browser | nothing |
+| `docs` | Up-to-date docs for code libraries | nothing |
+| `notion` | Search and edit Notion pages | `NOTION_TOKEN` |
+| `stripe` | Customers, invoices, payment links | `STRIPE_SECRET_KEY` (use a test or restricted key) |
+| `supabase` | Database tables and SQL (read-only by default) | `SUPABASE_ACCESS_TOKEN` |
+
+**Adding any other service:** most services publish an MCP server. Add it to `mcp.json` in one of these forms:
+
+```json
+"name": { "type": "http", "url": "https://example.com/mcp", "headers": { "Authorization": "Bearer ${MY_TOKEN}" } }
+"name": { "command": "npx", "args": ["-y", "some-mcp-server"], "env": { "API_KEY": "${MY_TOKEN}" } }
+```
+
+`${MY_TOKEN}` is read from `.env`, so tokens never go in `mcp.json`. A server whose token isn't set is skipped and the app tells you which variable to set.
+
+**Safety:**
+- In **Mini Claude Code**, any integration action that changes something (creating an issue, merging a PR, sending a message) asks you first, the same as file edits. Lookups that the service marks as read-only run without asking.
+- The **chat page** has no approval prompts, so it only gets the read-only lookups. Use Mini Claude Code for actions.
+- Type `/integrations` in Mini Claude Code to see what's connected.
+
+**Not supported yet:** services that only allow sign-in through a browser pop-up (OAuth), such as Gmail and Google Drive. Only services that accept a token or key work for now.
+
 ## Your old Claude history
 
 You can import your past Claude chats and Claude Code sessions, then search and reopen them from the **History** button on the chat page.
@@ -106,6 +145,7 @@ src/
   config.ts       model, effort, API client
   tools.ts        the agent's tools + safety checks (stays inside the project folder)
   agent.ts        the agent loop: ask Claude → run the tools it asks for → send results back → repeat
+  integrations.ts connects to the MCP servers in mcp.json (GitHub, …)
   cli.ts          terminal UI for the agent, with approval prompts
   chat-server.ts  small web server for the chat page (streams replies, serves history)
   history.ts      reads claude.ai exports and Claude Code logs; searches imported history

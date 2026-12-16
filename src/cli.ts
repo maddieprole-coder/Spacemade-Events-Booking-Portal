@@ -5,7 +5,7 @@ import readline from "node:readline/promises";
 import { stdin, stdout } from "node:process";
 import { Agent } from "./agent.js";
 import { MODEL, ROOT } from "./config.js";
-import type { ToolName } from "./tools.js";
+import { CONFIG_PATH, Integrations } from "./integrations.js";
 
 const c = {
   dim: (s: string) => `\x1b[2m${s}\x1b[0m`,
@@ -17,11 +17,12 @@ const c = {
 };
 
 const rl = readline.createInterface({ input: stdin, output: stdout });
-const agent = new Agent();
-const alwaysAllow = new Set<ToolName>(); // tools approved with "a" for this session
+let agent: Agent;
+let integrations: Integrations;
+const alwaysAllow = new Set<string>(); // tools approved with "a" for this session
 const autoApprove = process.argv.includes("--yes");
 
-function preview(tool: ToolName, input: any): string {
+function preview(tool: string, input: any): string {
   const clip = (s: string, n = 12) => {
     const lines = s.split("\n");
     return lines.slice(0, n).join("\n") + (lines.length > n ? `\n… (${lines.length - n} more lines)` : "");
@@ -32,10 +33,11 @@ function preview(tool: ToolName, input: any): string {
     );
   }
   if (tool === "write_file") return c.green(clip(input.content).replace(/^/gm, "+ "));
+  if (tool.startsWith("mcp__")) return c.dim(clip(JSON.stringify(input, null, 2), 20));
   return "";
 }
 
-async function approve(tool: ToolName, input: any, summary: string): Promise<boolean> {
+async function approve(tool: string, input: any, summary: string): Promise<boolean> {
   if (autoApprove || alwaysAllow.has(tool)) {
     console.log(c.dim(`  ✓ auto-approved: ${summary}`));
     return true;
@@ -57,15 +59,28 @@ async function approve(tool: ToolName, input: any, summary: string): Promise<boo
 function banner() {
   console.log(c.orange(c.bold("\n✻ Mini Claude Code")));
   console.log(c.dim(`  model: ${MODEL}   project: ${ROOT}`));
+  showIntegrations();
   console.log(c.dim("  /help for commands, Ctrl+C to quit\n"));
 }
 
+function showIntegrations() {
+  const parts = integrations.status.map((s) =>
+    s.ok ? c.green(`${s.name} ✓`) + c.dim(` (${s.tools} tools)`) : c.dim(`${s.name} ✗ ${s.message ?? ""}`),
+  );
+  console.log(c.dim("  integrations: ") + (parts.length ? parts.join(c.dim(", ")) : c.dim(`none (add them in ${CONFIG_PATH})`)));
+  console.log(c.dim("  web search: on"));
+}
+
 const HELP = `Commands:
-  /clear   start a new conversation
-  /exit    quit
+  /clear          start a new conversation
+  /integrations   show connected integrations
+  /exit           quit
 Anything else is sent to Claude. Start with --yes to skip approval prompts (careful!).`;
 
 async function main() {
+  process.stdout.write(c.dim("Connecting integrations…\r"));
+  integrations = await Integrations.load();
+  agent = new Agent({ integrations });
   banner();
   while (true) {
     let input: string;
@@ -76,6 +91,10 @@ async function main() {
     }
     if (!input) continue;
     if (input === "/exit" || input === "/quit") break;
+    if (input === "/integrations") {
+      showIntegrations();
+      continue;
+    }
     if (input === "/help") {
       console.log(HELP);
       continue;
@@ -121,6 +140,8 @@ async function main() {
     }
   }
   rl.close();
+  await integrations.close();
+  process.exit(0);
 }
 
 main();

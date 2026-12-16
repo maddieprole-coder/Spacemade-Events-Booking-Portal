@@ -1,0 +1,43 @@
+{
+  "mcpServers": {
+    "github": {
+      "description": "Repos, issues, pull requests, code search, Actions. Needs GITHUB_TOKEN in .env.",
+      "type": "http",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "headers": { "Authorization": "Bearer ${GITHUB_TOKEN}" }
+    },
+    "browser": {
+      "description": "Lets Claude open and click through web pages in a real browser (Playwright).",
+      "disabled": true,
+      "command": "npx",
+      "args": ["-y", "@playwright/mcp@latest", "--headless"]
+    },
+    "docs": {
+      "description": "Up-to-date documentation for code libraries (Context7). No key needed.",
+      "disabled": true,
+      "type": "http",
+      "url": "https://mcp.context7.com/mcp"
+    },
+    "notion": {
+      "description": "Search and edit Notion pages. Needs NOTION_TOKEN (a Notion integration secret).",
+      "disabled": true,
+      "command": "npx",
+      "args": ["-y", "@notionhq/notion-mcp-server"],
+      "env": { "NOTION_TOKEN": "${NOTION_TOKEN}" }
+    },
+    "stripe": {
+      "description": "Payments: customers, invoices, payment links. Needs STRIPE_SECRET_KEY (use a restricted or test key).",
+      "disabled": true,
+      "type": "http",
+      "url": "https://mcp.stripe.com",
+      "headers": { "Authorization": "Bearer ${STRIPE_SECRET_KEY}" }
+    },
+    "supabase": {
+      "description": "Database: tables, SQL, migrations. Needs SUPABASE_ACCESS_TOKEN. Read-only unless you remove --read-only.",
+      "disabled": true,
+      "command": "npx",
+      "args": ["-y", "@supabase/mcp-server-supabase@latest", "--read-only"],
+      "env": { "SUPABASE_ACCESS_TOKEN": "${SUPABASE_ACCESS_TOKEN}" }
+    }
+  }
+}
