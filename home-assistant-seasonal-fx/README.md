@@ -26,7 +26,7 @@ Automatic uses the date. The seasons swap over in the southern hemisphere.
 
 | Dates | Effect |
 | --- | --- |
-| 1 Dec - 5 Jan | Christmas: snow and fairy lights |
+| 1 Dec - 5 Jan | Christmas: snow, fairy lights and Santa |
 | 31 Dec from 18:00, 1 Jan, 5 Nov | Fireworks |
 | 14 Feb | Valentine's Day |
 | 24 - 31 Oct | Halloween |
@@ -37,6 +37,8 @@ Birthday is only shown when you, or an automation, select it.
 - **Turn one screen off:** open a dashboard on it once with `?seasonal_fx=off`
   at the end of the address. Use `?seasonal_fx=on` to undo.
 - **Try an effect:** run `seasonalFx.preview("halloween")` in the browser console.
+- **See Santa now:** run `seasonalFx.santa()` in the console while Christmas is
+  showing. Otherwise he crosses about once a minute, in alternate directions.
 - **Reduced motion:** devices that ask for it get a still picture.
 - **Slow screens:** get fewer objects, not blurrier ones.
 

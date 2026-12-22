@@ -331,9 +331,215 @@
     };
   }
 
+  // Santa is drawn facing right and mirrored for the trip back, so the
+  // reindeer always lead and the sleigh always follows.
+  let launch = false; // set by seasonalFx.santa()
+
+  function santa() {
+    const nose = glow(30, "255,60,50", 1);
+    const sparkle = [7, 11].map((z) => glow(z, dark ? "255,225,140" : "225,150,20", 1));
+    const line = (g, colour, width, pts) => {
+      g.strokeStyle = colour;
+      g.lineWidth = width;
+      g.beginPath();
+      pts.forEach(([x, y], i) => g[i ? "lineTo" : "moveTo"](x, y));
+      g.stroke();
+    };
+    const oval = (g, colour, x, y, rx, ry, rot = 0) => {
+      g.fillStyle = colour;
+      g.beginPath();
+      g.ellipse(x, y, rx, ry, rot, 0, TAU);
+      g.fill();
+    };
+
+    function reindeer(g, x, y, run, leader) {
+      const coat = "#b57d4b", shade = "#855631", horn = dark ? "#ecd3a4" : "#8a6536";
+      g.save();
+      g.translate(x, y);
+      // Gallop: hind and front pairs swing in opposite phase.
+      const leg = (hx, phase, colour) => {
+        const a = Math.sin(run + phase) * 0.75, bend = 0.35 + 0.45 * Math.cos(run + phase);
+        const kx = hx + Math.sin(a) * 10, ky = 5 + Math.cos(a) * 10;
+        const fx = kx + Math.sin(a - bend) * 11, fy = ky + Math.cos(a - bend) * 11;
+        line(g, colour, 3.4, [[hx, 4], [kx, ky], [fx, fy]]);
+        oval(g, "#3b2718", fx, fy, 2.1, 1.7);
+      };
+      leg(-11, 0.5, shade);
+      leg(12, 3.4, shade);
+      oval(g, "#f3e6d2", -19, -5, 4.2, 2.7, 0.7);
+      oval(g, coat, 0, 0, 18, 8.6, -0.06);
+      oval(g, "#d3a273", 1, 4.6, 12, 3.4, -0.06);
+      g.fillStyle = coat;
+      g.beginPath();
+      g.moveTo(8, -6);
+      g.quadraticCurveTo(15, -12, 18, -23);
+      g.lineTo(26, -19);
+      g.quadraticCurveTo(24, -6, 16, 3);
+      g.fill();
+      leg(-13, 0, coat);
+      leg(13, 2.9, coat);
+      for (const [dx, colour] of [[3, shade], [0, horn]]) {
+        line(g, colour, 1.7, [[20 + dx, -26], [16 + dx, -34], [18 + dx, -43]]);
+        line(g, colour, 1.5, [[16 + dx, -34], [10 + dx, -38]]);
+        line(g, colour, 1.5, [[17 + dx, -38], [23 + dx, -42]]);
+      }
+      oval(g, shade, 16.5, -25, 4.6, 2, 0.5);
+      oval(g, coat, 24, -22, 7.2, 5, 0.3);
+      oval(g, "#d3a273", 29.5, -19.6, 3.8, 3, 0.3);
+      oval(g, "#1d120b", 24.5, -23.6, 1.1, 1.2);
+      oval(g, leader ? "#ff3a30" : "#2a1a10", 32.6, -20.4, leader ? 2.5 : 1.6, leader ? 2.5 : 1.4);
+      if (leader) g.drawImage(nose.c, 17.6, -35.4, 30, 30);
+      line(g, "#d22f35", 2.4, [[7, -8], [9, 8]]);
+      line(g, "#d22f35", 2.4, [[14, -9], [21, -5]]);
+      oval(g, "#ffc83d", 19, -3.5, 2, 2);
+      g.restore();
+    }
+
+    function sleigh(g, t) {
+      // Runners, with a curl at the front.
+      g.strokeStyle = "#e8b33c";
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(-52, 24);
+      g.lineTo(28, 24);
+      g.bezierCurveTo(48, 24, 50, 4, 38, 5);
+      g.stroke();
+      line(g, "#e8b33c", 2.4, [[-32, 12], [-36, 24]]);
+      line(g, "#e8b33c", 2.4, [[12, 12], [16, 24]]);
+
+      // Sack and presents, behind Santa.
+      g.fillStyle = "#3d8fd9"; g.fillRect(-29, -33, 13, 14);
+      g.fillStyle = "#ffd75e"; g.fillRect(-24, -33, 3, 14);
+      g.fillStyle = "#8a5a2f";
+      g.beginPath();
+      g.moveTo(-50, -4);
+      g.bezierCurveTo(-60, -34, -42, -38, -38, -36);
+      g.bezierCurveTo(-24, -38, -18, -20, -22, -4);
+      g.fill();
+      line(g, "#e8c98d", 2, [[-45, -34], [-35, -34]]);
+      g.fillStyle = "#8a5a2f";
+      g.beginPath(); g.moveTo(-41, -35); g.lineTo(-46, -43); g.lineTo(-34, -43); g.lineTo(-38, -35); g.fill();
+
+      // Santa.
+      g.fillStyle = "#d7262e";
+      g.beginPath();
+      g.moveTo(-17, 0);
+      g.bezierCurveTo(-20, -28, -8, -34, 0, -33);
+      g.bezierCurveTo(12, -31, 15, -14, 13, 0);
+      g.fill();
+      line(g, "#231815", 4, [[-17, -7], [13, -7]]);
+      g.strokeStyle = "#ffc83d"; g.lineWidth = 1.6; g.strokeRect(3, -9.5, 6, 5);
+      const wave = Math.sin(t * 5) * 0.25; // the far arm waves
+      line(g, "#b51d25", 6.5, [[-7, -26], [-15 + wave * 6, -40]]);
+      oval(g, "#fff", -15.5 + wave * 6, -41, 4, 2.8, -0.4);
+      oval(g, "#2f7d4a", -17 + wave * 8, -45.5, 3.6, 3.9);
+      oval(g, "#f6c9a6", 3, -40, 8, 8);
+      g.fillStyle = "#fff";
+      g.beginPath();
+      g.moveTo(-5, -41);
+      g.bezierCurveTo(-7, -27, 1, -21, 7, -22);
+      g.bezierCurveTo(14, -25, 13, -34, 11, -37);
+      g.quadraticCurveTo(5, -34, 0, -38);
+      g.quadraticCurveTo(-2, -42, -5, -41);
+      g.fill();
+      oval(g, "#ee9f86", 11, -39.5, 2.2, 2);
+      oval(g, "#23150f", 7, -42.6, 1.1, 1.3);
+      const flap = Math.sin(t * 7) * 2; // hat streams out behind
+      g.fillStyle = "#d7262e";
+      g.beginPath();
+      g.moveTo(11, -46);
+      g.bezierCurveTo(8, -60, -8, -60, -20, -52 + flap);
+      g.quadraticCurveTo(-10, -52, -5, -44);
+      g.fill();
+      oval(g, "#fff", -21, -51 + flap, 3.6, 3.6);
+      line(g, "#fff", 5, [[-5, -44.5], [11, -47]]);
+      line(g, "#d7262e", 7, [[2, -25], [12, -18], [20, -20]]);
+      line(g, "#fff", 5, [[18.5, -22], [19.5, -17.5]]);
+      oval(g, "#2f7d4a", 23.5, -20.3, 3.8, 3.4);
+
+      // Sleigh body, in front of him.
+      const f = g.createLinearGradient(0, -14, 0, 18);
+      f.addColorStop(0, "#e23a3f");
+      f.addColorStop(1, "#941820");
+      g.fillStyle = f;
+      g.strokeStyle = "#f0bf4a";
+      g.lineWidth = 2.2;
+      g.beginPath();
+      g.moveTo(-60, -20);
+      g.bezierCurveTo(-52, -20, -48, -6, -36, -5);
+      g.lineTo(10, -5);
+      g.bezierCurveTo(24, -5, 26, -16, 38, -17);
+      g.bezierCurveTo(47, -16, 44, -7, 38, -8);
+      g.bezierCurveTo(37, 8, 26, 15, 12, 15);
+      g.lineTo(-34, 15);
+      g.bezierCurveTo(-52, 13, -54, -4, -60, -20);
+      g.closePath();
+      g.fill();
+      g.stroke();
+      g.lineWidth = 1.5;
+      g.beginPath();
+      g.moveTo(-38, 5);
+      g.bezierCurveTo(-26, -5, -20, 14, -8, 5);
+      g.bezierCurveTo(4, -5, 10, 14, 22, 4);
+      g.stroke();
+    }
+
+    const TEAM = [82, 146, 210, 274];
+    const FRONT = 310, BACK = -64;
+    let dir = 1, trip = null, wait = 4, dust = [];
+
+    return (dt, t) => {
+      if (launch) { launch = false; if (!trip) wait = 0; }
+      if (!trip && (wait -= dt) <= 0) {
+        const k = Math.min(1.15, Math.max(0.5, W / 1100));
+        const reach = ((FRONT - BACK) / 2) * k + 20;
+        trip = { dir, k, reach, u: 0, time: Math.max(8, (W + reach * 2) / 150), y: rand(0.24, 0.42) * H, arc: Math.min(70, H * 0.09) };
+        dir = -dir; // next time he comes back the other way
+      }
+      dust = dust.filter((p) => {
+        p.y += 16 * dt;
+        p.x += p.vx * dt;
+        stamp(p.s, p.x, p.y, { alpha: p.life * (0.6 + 0.4 * Math.sin(t * 14 + p.p)) });
+        return (p.life -= dt * 0.55) > 0;
+      });
+      if (!trip) return;
+
+      const { k, reach } = trip;
+      trip.u += dt / trip.time;
+      const run = W + reach * 2;
+      const along = -reach + trip.u * run;
+      const x = trip.dir > 0 ? along : W - along;
+      const y = trip.y - Math.sin(trip.u * Math.PI) * trip.arc + Math.sin(t * 1.7) * 4;
+      const slope = Math.atan((-Math.cos(trip.u * Math.PI) * Math.PI * trip.arc) / run);
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(trip.dir * k, k); // mirrors the whole team, never just part of it
+      ctx.rotate(slope);
+      ctx.translate(-(FRONT + BACK) / 2, 0);
+      ctx.lineCap = ctx.lineJoin = "round";
+      const bob = (i) => Math.sin(t * 9 + i * 1.1) * 2.5 - 6;
+      ctx.strokeStyle = dark ? "#d9a85c" : "#6d431f";
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(24, -20);
+      ctx.quadraticCurveTo(50, -4, TEAM[0] + 8, bob(0) - 6);
+      ctx.moveTo(40, 2);
+      TEAM.forEach((rx, i) => ctx.lineTo(rx + 8, bob(i) + 2));
+      ctx.stroke();
+      TEAM.forEach((rx, i) => reindeer(ctx, rx, bob(i), t * 9 + i * 1.1, i === TEAM.length - 1));
+      sleigh(ctx, t);
+      ctx.restore();
+
+      if (Math.random() < dt * 34 * quality)
+        dust.push({ x: x - trip.dir * (reach - 30), y: y + rand(-6, 24) * k, vx: -trip.dir * rand(4, 26), life: 1, p: rand(0, TAU), s: pick(sparkle) });
+      if (trip.u >= 1) { trip = null; wait = rand(40, 70); }
+    };
+  }
+
   function christmas() {
-    const a = snow(), b = fairyLights();
-    return (dt, t, n) => { a(dt, t, n); b(dt, t); };
+    const a = snow(), b = fairyLights(), c = santa();
+    return (dt, t, n) => { a(dt, t, n); c(dt, t); b(dt, t); };
   }
 
   function autumn() {
@@ -629,6 +835,8 @@
 
   window.seasonalFx = {
     effects: Object.keys(SCENES),
+    // Send Santa across now, if the Christmas effect is showing.
+    santa() { launch = true; },
     preview(name, seconds = 20) {
       preview = name;
       sync();
