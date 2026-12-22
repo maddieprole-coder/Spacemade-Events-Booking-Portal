@@ -1,0 +1,13 @@
+{
+  "domain": "seasonal_fx",
+  "name": "Seasonal FX",
+  "codeowners": [],
+  "config_flow": true,
+  "dependencies": ["frontend", "http"],
+  "documentation": "https://www.home-assistant.io/integrations/",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.1.0"
+}

@@ -1,0 +1,31 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Seasonal FX",
+        "description": "Add animated seasonal effects to all your dashboards?"
+      }
+    }
+  },
+  "entity": {
+    "select": {
+      "effect": {
+        "name": "Seasonal effect",
+        "state": {
+          "auto": "Automatic",
+          "off": "Off",
+          "christmas": "Christmas",
+          "snow": "Snow",
+          "fireworks": "Fireworks",
+          "valentines": "Valentine's Day",
+          "spring": "Spring blossom",
+          "summer": "Summer meadow",
+          "autumn": "Autumn leaves",
+          "halloween": "Halloween",
+          "birthday": "Birthday"
+        }
+      }
+    },
+    "number": { "intensity": { "name": "Seasonal effect intensity" } }
+  }
+}
