@@ -663,6 +663,57 @@
     };
   }
 
+  // New Year: gold glitter and fireworks, a 10 to 1 countdown by the screen's own
+  // clock, then a greeting. On any other date it plays the countdown as a demo.
+  function newyear() {
+    const show = fireworks();
+    const gold = [6, 9, 14].map((z) => glow(z, dark ? "255,214,120" : "214,150,30", 1));
+    const glitter = drift(46, () => ({ s: pick(gold), vy: rand(14, 40), sway: 18, wind: 1, flip: rand(2, 5), alpha: rand(0.5, 1) }));
+    const demo = Date.now() + 10500;
+
+    const words = (text, y, size, alpha) => {
+      if (alpha <= 0) return;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, alpha);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.lineJoin = "round";
+      ctx.font = `800 ${size}px system-ui, Roboto, sans-serif`;
+      const f = ctx.createLinearGradient(0, y - size / 2, 0, y + size / 2);
+      f.addColorStop(0, "#fff0bd");
+      f.addColorStop(0.5, "#f7c548");
+      f.addColorStop(1, "#c98412");
+      ctx.strokeStyle = "rgba(40,22,0,.75)";
+      ctx.lineWidth = Math.max(3, size / 14);
+      ctx.strokeText(text, W / 2, y);
+      ctx.fillStyle = f;
+      ctx.fillText(text, W / 2, y);
+      ctx.restore();
+    };
+
+    return (dt, t, n) => {
+      const now = new Date(), year = now.getFullYear();
+      const eve = now.getMonth() === 11 && now.getDate() === 31;
+      const day = now.getMonth() === 0 && now.getDate() === 1;
+      const midnight = eve ? new Date(year + 1, 0, 1) : day ? new Date(year, 0, 1) : demo;
+      const left = (midnight - now) / 1000; // negative once midnight has passed
+
+      glitter(dt, t, n);
+      show(dt, t, n * (left > 0 ? 0.5 : left > -300 ? 2 : 0.8));
+
+      if (left > 0 && left <= 10) {
+        const beat = 1 - (left % 1); // 0 to 1 within each second
+        words(String(Math.ceil(left)), H * 0.45, Math.min(W, H) * (0.5 - beat * 0.12), (1 - beat) * 3);
+      } else if (left <= 0) {
+        const at = -left % 90; // greet at midnight, then every 90 seconds
+        const alpha = Math.min(1, at * 2, (12 - at) / 1.5);
+        const size = Math.min(W / 9, H / 5, 110);
+        words("Happy New Year", H * 0.42, size, alpha);
+        words(String(day ? year : year + 1), H * 0.42 + size * 1.25, size * 1.3, alpha);
+      }
+    };
+  }
+
   function halloween() {
     const fog = [420, 620].map((z) => bokeh(z, dark ? "150,130,185" : "110,95,140", 0.13));
     const ember = [8, 13].map((z) => glow(z, "255,140,40", 1));
@@ -724,7 +775,7 @@
     };
   }
 
-  const SCENES = { christmas, snow, fireworks, valentines, spring, summer, autumn, halloween, birthday };
+  const SCENES = { christmas, snow, newyear, fireworks, valentines, spring, summer, autumn, halloween, birthday };
 
   /* ---------- Home Assistant ---------- */
 

@@ -27,7 +27,8 @@ Automatic uses the date. The seasons swap over in the southern hemisphere.
 | Dates | Effect |
 | --- | --- |
 | 1 Dec - 5 Jan | Christmas: snow, fairy lights and Santa |
-| 31 Dec from 18:00, 1 Jan, 5 Nov | Fireworks |
+| 31 Dec from 18:00, 1 Jan | New Year's Eve: glitter, fireworks, midnight countdown and greeting |
+| 5 Nov | Fireworks |
 | 14 Feb | Valentine's Day |
 | 24 - 31 Oct | Halloween |
 | Other winter / spring / summer / autumn days | Snow / blossom / fireflies / leaves |

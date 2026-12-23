@@ -7,6 +7,7 @@ from datetime import datetime
 EFFECTS = [
     "christmas",
     "snow",
+    "newyear",
     "fireworks",
     "valentines",
     "spring",
@@ -21,7 +22,9 @@ def effect_for(now: datetime, southern: bool = False) -> str:
     """Return the effect for a local date and time."""
     day = (now.month, now.day)
 
-    if (day == (12, 31) and now.hour >= 18) or day == (1, 1) or day == (11, 5):
+    if (day == (12, 31) and now.hour >= 18) or day == (1, 1):
+        return "newyear"
+    if day == (11, 5):
         return "fireworks"
     if day >= (12, 1) or day <= (1, 5):
         return "christmas"

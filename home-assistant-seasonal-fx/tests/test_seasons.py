@@ -10,8 +10,9 @@ from custom_components.seasonal_fx.seasons import effect_for
     [
         ("2026-12-22T12:00", False, "christmas"),
         ("2026-12-31T17:59", False, "christmas"),
-        ("2026-12-31T18:00", False, "fireworks"),
-        ("2027-01-01T09:00", False, "fireworks"),
+        ("2026-12-31T18:00", False, "newyear"),
+        ("2027-01-01T23:59", False, "newyear"),
+        ("2027-01-02T00:00", False, "christmas"),
         ("2027-01-05T09:00", False, "christmas"),
         ("2027-01-06T09:00", False, "snow"),
         ("2027-02-14T09:00", False, "valentines"),
